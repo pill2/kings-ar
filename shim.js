@@ -22,7 +22,7 @@
   navigator.storage?.persist?.().catch(() => { });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { });
   addEventListener('DOMContentLoaded', () => {
-    const $ = i => document.getElementById(i), n = $('kname'); n.value = name(); n.onchange = () => { try { localStorage.setItem('kname', n.value.trim()); } catch (e) { } location.reload(); };
+    const $ = i => document.getElementById(i), n = $('kname'); if (!n) return; n.value = name(); n.onchange = () => { try { localStorage.setItem('kname', n.value.trim()); } catch (e) { } location.reload(); };
     $('bks').onclick = async () => { $('bkm').textContent = 'Making the backup'; try { await kbackup.save(); $('bkm').textContent = 'Backup saved to Downloads.'; } catch (e) { $('bkm').textContent = 'The backup could not be saved.'; } };
     $('bkl').onclick = () => $('bkf').click(); $('bkf').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('bkm').textContent = 'Loading'; try { await kbackup.load(f); $('bkm').textContent = 'Backup loaded.'; } catch (x) { $('bkm').textContent = x.message || 'That file could not be read.'; } };
     try { localStorage.removeItem('reader'); } catch (e) { }
