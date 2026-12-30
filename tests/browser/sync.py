@@ -37,7 +37,7 @@ with sync_playwright() as p:
     print('10 back online: A has it?',A.evaluate("JSON.stringify(kstore.docs['probe/two'])"),'| B waiting:',B.evaluate("Object.keys(JSON.parse(localStorage.getItem('kc-dirty')))"))
     A.evaluate("kings.use('db').then(d=>d.doc('probe/one').delete())"); B.wait_for_timeout(3500)
     print('11 delete A->B: B still has it?',B.evaluate("!!kstore.docs['probe/one']"))
-    A.goto(U+'planner.html'); A.wait_for_timeout(3000); A.fill('#prefLab','47.5'); A.click('#apply'); A.wait_for_timeout(2500)
+    A.goto(U+'planner.html'); A.wait_for_timeout(3000); A.fill('#prefLab','10'); A.click('#apply'); A.wait_for_timeout(2500)
     B.goto(U+'planner.html'); B.wait_for_timeout(5000); B.evaluate("localStorage.removeItem('kss-erection-planner-v2.1')"); B.reload(); B.wait_for_timeout(5000)
     print('12 planner A->B labour rate on B:',repr(B.input_value('#prefLab')))
     A.goto(U); A.wait_for_timeout(3500); A.click('button[data-a=view]'); A.wait_for_timeout(1500)
