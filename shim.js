@@ -1,4 +1,4 @@
-/* Keeps jobs, records and pictures on this device. Nothing is sent anywhere. */
+/* Keeps jobs, records and pictures on this device. They are only shared when someone signs in to the Kings database (cloud.js). */
 (() => {
   const open = () => new Promise((r, j) => { const q = indexedDB.open('kings-ar', 1); q.onupgradeneeded = () => { q.result.createObjectStore('docs'); q.result.createObjectStore('files'); }; q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
   const dbp = open(), tx = async (s, m, f) => { const d = await dbp; return new Promise((r, j) => { const t = d.transaction(s, m), q = f(t.objectStore(s)); t.oncomplete = () => r(q && q.result); t.onerror = t.onabort = () => j(t.error); }); };
@@ -7,12 +7,13 @@
   const ready = load().catch(() => { });
   const fire = () => subs.forEach(([c, f]) => f({ docs: Object.keys(docs).filter(p => p.startsWith(c + '/') && !p.slice(c.length + 1).includes('/')).map(p => ({ id: p.slice(c.length + 1), exists: true, data: () => docs[p] })), metadata: { fromCache: false } }));
   if (bc) bc.onmessage = async () => { await load(); fire(); };
-  const put = async (p, v) => { await ready; if (v) v = JSON.parse(JSON.stringify(v)); await tx('docs', 'readwrite', s => v ? s.put(v, p) : s.delete(p)); if (v) docs[p] = v; else delete docs[p]; fire(); bc && bc.postMessage(1); };
+  const put = async (p, v, quiet) => { await ready; if (v) v = JSON.parse(JSON.stringify(v)); await tx('docs', 'readwrite', s => v ? s.put(v, p) : s.delete(p)); if (v) docs[p] = v; else delete docs[p]; fire(); bc && bc.postMessage(1); if (!quiet) window.kcloud?.local(p); };
   const db = { doc: p => ({ set: v => put(p, v), delete: () => put(p, null) }), collection: c => ({ onSnapshot: f => { subs.push([c, f]); ready.then(fire); return () => { const i = subs.findIndex(s => s[1] === f); if (i >= 0) subs.splice(i, 1); }; } }) };
   const name = () => { try { return localStorage.getItem('kname') || ''; } catch (e) { return ''; } };
-  const user = { id: async () => 'me', can: async () => true, profiles: async i => Object.fromEntries(i.map(x => [x, { name: name() }])) };
-  const assets = { upload: async b => { const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), B = b instanceof Blob ? b : new Blob([b]); await tx('files', 'readwrite', s => s.put({ t: B.type || 'application/octet-stream', b: B }, id)); return { id, url: './_blob/' + id }; } };
+  const user = { id: async () => (window.kcloud && await window.kcloud.uid()) || 'me', can: async () => window.kcloud ? window.kcloud.canWrite() : true, profiles: async i => { const mine = (window.kcloud && await window.kcloud.uid()) || 'me'; return Object.fromEntries(i.map(x => [x, { name: window.kcloud?.nameOf(x) || (x === 'me' || x === mine ? name() : '') }])); } };
+  const assets = { upload: async b => { const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), B = b instanceof Blob ? b : new Blob([b]); await tx('files', 'readwrite', s => s.put({ t: B.type || 'application/octet-stream', b: B }, id)); window.kcloud?.file(id); return { id, url: './_blob/' + id }; } };
   const save = (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b instanceof Blob ? b : new Blob([b])); a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  window.kstore = { docs, put, ready, tx };
   window.kings = { use: async n => ({ db, user, assets, downloads: { save: async r => save(r.filename, r.data) } })[n] || null };
   const b64 = async b => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
   /* backup: one file holding every job, record and picture */
