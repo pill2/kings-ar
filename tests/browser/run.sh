@@ -18,4 +18,5 @@ for t in sync records qa documents playback tender arvr arphoto; do
   kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
 done
 echo "== planner"; node "$root/tests/planner-test.cjs" || fail=1
+echo "== holes"; node "$root/tests/holes-test.cjs" || fail=1
 exit $fail
