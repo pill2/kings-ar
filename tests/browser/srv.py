@@ -22,6 +22,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         if name=='verify':
             x=users.get(j['email'].lower())
             return ok({'id':x['user_id'],'email':x['email']}) if x and j['token']=='123456' else no('bad code')
+        if name=='setpass':
+            if not me: return no()
+            me['pw']=j['password']; return ok()
+        if name=='pass':
+            x=users.get(j['email'].lower())
+            return ok({'id':x['user_id'],'email':x['email']}) if x and x.get('pw') and x['pw']==j['password'] else no('Invalid login credentials')
         if name=='events': return ok({'n':len(events),'ev':events[j['since']:] if j['since']>=0 and appr else []})
         if name=='rpc':
             if me: me['name']=j['args']['n']
