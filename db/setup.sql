@@ -76,6 +76,10 @@ drop policy if exists docs_change on public.docs;
 create policy docs_change on public.docs for update to authenticated using (public.can_write()) with check (public.can_write());
 
 revoke all on public.settings, public.members, public.docs from anon;
+revoke all on public.settings from authenticated;
+grant select, update on public.members to authenticated;
+grant select, insert, update on public.docs to authenticated;
+grant execute on function public.is_approved(), public.can_write(), public.is_owner() to authenticated;
 revoke execute on function public.set_my_name(text) from anon, public;
 grant execute on function public.set_my_name(text) to authenticated;
 
