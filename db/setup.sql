@@ -92,6 +92,9 @@ create policy kings_files_add on storage.objects for insert to authenticated wit
 drop policy if exists kings_files_change on storage.objects;
 create policy kings_files_change on storage.objects for update to authenticated using (bucket_id = 'files' and public.can_write()) with check (bucket_id = 'files' and public.can_write());
 
+drop policy if exists kings_files_remove on storage.objects;
+create policy kings_files_remove on storage.objects for delete to authenticated using (bucket_id = 'files' and public.can_write());
+
 -- live updates to the other devices
 do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'docs') then
