@@ -27,6 +27,7 @@ with sync_playwright() as p:
     dl.value.save_as(T+'/tv.csv'); print('8 csv:',open(T+'/tv.csv',encoding='utf-8-sig').read().replace('\r\n',' / ')[:330])
     n=A.locator('[data-tjd]').count(); A.locator('[data-tjd]').first.click(); A.wait_for_timeout(500); print('9 remove an entry:',n,'->',A.locator('[data-tjd]').count(),'|',flat(A.inner_text('.nums'))[:60])
     A.click('#jt button[data-t=board]'); A.wait_for_timeout(300); print('10 progress tab hours:',[x for x in flat(A.inner_text('#jp')).split(' | ') if 'person-hours booked' in x or x.startswith('Fit-up') or x.startswith('Welding')])
+    A.click('#jt button[data-t=tv]'); A.wait_for_timeout(300); A.click('#tve'); A.fill('#tvt',''); A.click('#tvsv'); A.wait_for_timeout(500); print('10b weight left empty:',[x for x in flat(A.inner_text('#jp')).split(' | ') if 'weight' in x.lower() and 'welded' not in x], '| per tonne shown:', 'tender hours per tonne' in A.inner_text('#jp'))
     A.click('#back'); A.wait_for_timeout(600); print('11 jobs at a glance:',flat(A.inner_text('#dash'))[:300])
     A.wait_for_timeout(2500)
     cb,B=page(b,'B'); B.goto(U); B.wait_for_timeout(1500); signin(B,'fitter@test.co'); A.goto(U); A.wait_for_timeout(3000); A.click('button[data-a=view]'); A.wait_for_timeout(1200); B.click('#kcr'); B.wait_for_load_state('load'); B.wait_for_timeout(7000)
