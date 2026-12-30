@@ -13,6 +13,7 @@ create table if not exists public.members (
   is_owner boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table public.members add column if not exists commercial boolean not null default false;   -- office sign-ins: tender figures, hours, job cards, planner
 alter table public.members enable row level security;
 
 create table if not exists public.docs (
@@ -32,12 +33,18 @@ $$ select exists (select 1 from members where user_id = auth.uid() and approved 
 create or replace function public.is_owner() returns boolean language sql stable security definer set search_path = public as
 $$ select exists (select 1 from members where user_id = auth.uid() and approved and is_owner) $$;
 
+create or replace function public.sees_commercial() returns boolean language sql stable security definer set search_path = public as
+$$ select exists (select 1 from members where user_id = auth.uid() and approved and (commercial or is_owner)) $$;
+-- records a workshop sign-in is never sent and cannot write
+create or replace function public.is_commercial(p text) returns boolean language sql immutable as
+$$ select p like 'planner/%' or p ~ '^jobs/[^/]+/(tender|time|jc)/' $$;
+
 -- every new sign-in gets a row that waits for approval; only the owner's email is approved straight away
 create or replace function public.new_member() returns trigger language plpgsql security definer set search_path = public as $$
 declare boss boolean := lower(new.email) = lower(coalesce((select value from settings where key = 'owner_email'), ''));
 begin
-  insert into members (user_id, email, approved, can_write, is_owner)
-  values (new.id, coalesce(new.email, ''), boss, boss, boss)
+  insert into members (user_id, email, approved, can_write, is_owner, commercial)
+  values (new.id, coalesce(new.email, ''), boss, boss, boss, boss)
   on conflict (user_id) do nothing;
   return new;
 end $$;
@@ -69,17 +76,17 @@ drop policy if exists members_owner on public.members;
 create policy members_owner on public.members for update to authenticated using (public.is_owner()) with check (public.is_owner());
 
 drop policy if exists docs_read on public.docs;
-create policy docs_read on public.docs for select to authenticated using (public.is_approved());
+create policy docs_read on public.docs for select to authenticated using (public.is_approved() and (public.sees_commercial() or not public.is_commercial(path)));
 drop policy if exists docs_add on public.docs;
-create policy docs_add on public.docs for insert to authenticated with check (public.can_write());
+create policy docs_add on public.docs for insert to authenticated with check (public.can_write() and (public.sees_commercial() or not public.is_commercial(path)));
 drop policy if exists docs_change on public.docs;
-create policy docs_change on public.docs for update to authenticated using (public.can_write()) with check (public.can_write());
+create policy docs_change on public.docs for update to authenticated using (public.can_write() and (public.sees_commercial() or not public.is_commercial(path))) with check (public.can_write() and (public.sees_commercial() or not public.is_commercial(path)));
 
 revoke all on public.settings, public.members, public.docs from anon;
 revoke all on public.settings from authenticated;
 grant select, update on public.members to authenticated;
 grant select, insert, update on public.docs to authenticated;
-grant execute on function public.is_approved(), public.can_write(), public.is_owner() to authenticated;
+grant execute on function public.is_approved(), public.can_write(), public.is_owner(), public.sees_commercial(), public.is_commercial(text) to authenticated;
 revoke execute on function public.set_my_name(text) from anon, public;
 grant execute on function public.set_my_name(text) to authenticated;
 

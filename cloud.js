@@ -12,6 +12,7 @@
   const info = () => ({ state, email: ses?.user?.email || '', me: mem, waiting: Object.keys(dirty).length + Object.keys(dfile).length });
   const say = () => subs.forEach(f => { try { f(info()); } catch (e) { } });
   const on = () => !!(ses && mem?.approved);
+  const COMMERCIAL = /^(jobs\/[^/]+\/(tender|time|jc)\/|planner\/)/; /* kept from workshop sign-ins; the database enforces the same */
   const keep = () => { LS.set('kc-dirty', dirty); LS.set('kc-dfile', dfile); };
 
   async function whoami() { try { const { data, error } = await sb.from('members').select('*').eq('user_id', ses.user.id).maybeSingle(); if (!error) { mem = data || null; LS.set('kc-mem', mem); } } catch (e) { } if (mem && mem.user_id !== ses.user.id) mem = null; }
@@ -32,7 +33,7 @@
   async function flush() {
     if (busy || !on() || !mem.can_write || !navigator.onLine) return; busy = true;
     try {
-      for (const p of Object.keys(dirty)) { const k = dirty[p], v = S.docs[p], { error } = await sb.from('docs').upsert({ path: p, data: v === undefined ? null : v, deleted: v === undefined }); if (error) break; if (dirty[p] === k) delete dirty[p]; keep(); }
+      for (const p of Object.keys(dirty)) { if (!(mem.is_owner || mem.commercial) && COMMERCIAL.test(p)) { delete dirty[p]; keep(); continue; } const k = dirty[p], v = S.docs[p], { error } = await sb.from('docs').upsert({ path: p, data: v === undefined ? null : v, deleted: v === undefined }); if (error) break; if (dirty[p] === k) delete dirty[p]; keep(); }
       for (const id of Object.keys(dfile)) { const f = await S.tx('files', 'readonly', s => s.get(id)); if (f) { const { error } = await sb.storage.from('files').upload(id, f.b, { contentType: f.t, upsert: true }); if (error) break; } delete dfile[id]; keep(); }
     } catch (e) { }
     busy = false; say();
@@ -64,6 +65,7 @@
     pass: (email, password) => sb.auth.signInWithPassword({ email, password }), setPass: password => sb.auth.updateUser({ password }),
     out: async () => { try { await sb.auth.signOut(); } catch (e) { } LS.set('kc-mem', null); location.reload(); },
     owner: () => !!mem?.is_owner, shared: () => !!mem?.approved,
+    commercial: () => !mem?.approved || !!mem.is_owner || !!mem.commercial,
     removeFiles: async ids => { for (const i of ids) delete dfile[i]; keep(); if (on() && mem.can_write && ids.length && navigator.onLine) try { await sb.storage.from('files').remove(ids); } catch (e) { } },
     members: () => sb.from('members').select('*').order('created_at'),
     setMember: (id, patch) => sb.from('members').update(patch).eq('user_id', id),
@@ -92,10 +94,10 @@
       if (i.state === 'wait') { box.innerHTML = `<h3 style="margin-top:0">Waiting for approval</h3><p>Signed in as <b>${esc(i.email)}</b>. Records stay on this device until the owner approves this sign-in.</p><div class="row"><button id="kcr">Check again</button><button id="kco">Sign out</button></div><h3>Password for signing in</h3><p class="s">Set one here, then sign in with your email and this password on your phone, tablet or the installed app. No email needed after that.</p><div class="row"><input class="g" id="kpw" type="password" autocomplete="new-password" placeholder="New password, 8 characters or more" aria-label="New password"><button id="kps">Set password</button></div><p class="s" id="kpm" role="status"></p>`; document.getElementById('kcr').onclick = () => location.reload(); document.getElementById('kco').onclick = window.kcloud.out; pwBind(); return; }
       const own = i.me?.is_owner; if (own && !list) { const { data } = await window.kcloud.members(); list = data || []; }
       box.innerHTML = `<h3 style="margin-top:0">Records are shared</h3><p>Signed in as <b>${esc(i.email)}</b>${i.me?.can_write ? '' : ', view only'}. ${i.waiting ? i.waiting + ' change' + (i.waiting > 1 ? 's' : '') + ' waiting to upload.' : 'Everything on this device is in the database.'}</p>` +
-        (own ? `<h3>People</h3><div class="sc"><table><tr><th>Email</th><th>Access</th><th></th></tr>${list.map(m => `<tr><td>${esc(m.email)}${m.is_owner ? ' (owner)' : ''}</td><td>${!m.approved ? 'Waiting' : m.can_write ? 'Can edit' : 'View only'}</td><td>${m.is_owner ? '' : !m.approved ? `<button data-m="${m.user_id}" data-a="edit">Approve</button> <button data-m="${m.user_id}" data-a="view">Approve, view only</button>` : `<button data-m="${m.user_id}" data-a="${m.can_write ? 'view' : 'edit'}">${m.can_write ? 'Make view only' : 'Allow editing'}</button> <button data-m="${m.user_id}" data-a="off">Remove access</button>`}</td></tr>`).join('')}</table></div><p class="s">Removing access stops a device sharing. It does not wipe what that device already holds.</p>` : '') +
+        (own ? `<h3>People</h3><div class="sc"><table><tr><th>Email</th><th>Access</th><th></th></tr>${list.map(m => `<tr><td>${esc(m.email)}${m.is_owner ? ' (owner)' : ''}</td><td>${m.is_owner ? 'Everything' : !m.approved ? 'Waiting' : !m.can_write ? 'Office, view only' : m.commercial ? 'Office: everything' : 'Workshop: AR, checks and sign-off'}</td><td>${m.is_owner ? '' : [['shop', 'Workshop', m.approved && m.can_write && !m.commercial], ['edit', 'Office', m.approved && m.can_write && m.commercial], ['view', 'Office, view only', m.approved && !m.can_write]].filter(x => !x[2]).map(([a, n]) => `<button data-m="${m.user_id}" data-a="${a}">${m.approved ? 'Change to ' + n.toLowerCase() : 'Approve: ' + n.toLowerCase()}</button>`).join(' ') + (m.approved ? ` <button data-m="${m.user_id}" data-a="off">Remove access</button>` : '')}</td></tr>`).join('')}</table></div><p class="s">Workshop sign-ins get the pieces, the AR, the checks and sign-off, welds, documents and drawings. They do not get tender figures, hours, job cards or the erection planner. Removing or narrowing access stops a device being sent those records. It does not wipe what that device already holds.</p>` : '') +
         `<h3>Password for signing in</h3><p class="s">Set one here, then sign in with your email and this password on your phone, tablet or the installed app. No email needed after that.</p><div class="row"><input class="g" id="kpw" type="password" autocomplete="new-password" placeholder="New password, 8 characters or more" aria-label="New password"><button id="kps">Set password</button></div><p class="s" id="kpm" role="status"></p><div class="row" style="margin-top:10px"><button id="kco">Sign out</button></div>`;
       document.getElementById('kco').onclick = window.kcloud.out; pwBind();
-      box.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { const a = b.dataset.a; b.disabled = true; await window.kcloud.setMember(b.dataset.m, a === 'off' ? { approved: false, can_write: false } : { approved: true, can_write: a === 'edit' }); list = null; draw(info()); });
+      box.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { const a = b.dataset.a; b.disabled = true; await window.kcloud.setMember(b.dataset.m, a === 'off' ? { approved: false, can_write: false, commercial: false } : a === 'shop' ? { approved: true, can_write: true, commercial: false } : { approved: true, can_write: a === 'edit', commercial: true }); list = null; draw(info()); });
     };
     window.kcloud.watch(draw);
   });
