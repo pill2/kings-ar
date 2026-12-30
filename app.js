@@ -237,7 +237,7 @@ const rc = new T.Raycaster(); function cast(c, cv, x, y, o) { const b = cv.getBo
 function sizeAll() { for (const [r, c, cv] of [[R1, C1, $('cv1')], [R2, C2, $('cv2')]]) if (r && cv.clientWidth) { const w = cv.clientWidth, h = cv.clientHeight; r.setSize(w, h, false); c.aspect = w / h; c.updateProjectionMatrix(); } tick(); } addEventListener('resize', () => { sizeAll(); if (!$('ov').hidden) layout(); });
 /* ---------- piece ---------- */
 let R2, S2, C2, O2, ptab = 'set', selP = null, meshes = [], cardM = null;
-const PT = [['set', 'Set out'], ['over', 'On the steel'], ['chk', 'Check'], ['time', 'Time'], ['jc', 'Job cards'], ['wd', 'Welds'], ['mat', 'Material'], ['dwg', 'Drawing']];
+const PT = [['set', 'Set out'], ['over', 'AR check'], ['chk', 'Check'], ['time', 'Time'], ['jc', 'Job cards'], ['wd', 'Welds'], ['mat', 'Material'], ['dwg', 'Drawing']];
 const FITC = 0xe06c00, SELC = 0xd2210f, MAINC = 0x9aa7b2;
 function partGeo(d, p) { const g = new T.BufferGeometry(), V = new Float32Array(p.P.length); for (let i = 0; i < p.P.length; i += 3) { const q = d.loc([p.P[i], p.P[i + 1], p.P[i + 2]]); V[i] = q[0] / 1000; V[i + 1] = q[1] / 1000; V[i + 2] = q[2] / 1000; } g.setAttribute('position', new T.BufferAttribute(V, 3)); g.setIndex(new T.BufferAttribute(Uint32Array.from(p.I), 1)); const f = g.toNonIndexed(); f.computeVertexNormals(); return f; }
 const f64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
