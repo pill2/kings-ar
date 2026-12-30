@@ -15,10 +15,13 @@ function holes(P, I) {
   // The stored shape is rounded to a 16-bit grid, so the corners of one flat face sit a fraction of a millimetre off it.
   // Faces are found from the biggest triangles first; every other triangle joins the face its three corners lie on.
   const faces = new Map(), out = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; }
-  const tol = Math.max(1.5e-4, 2.5 * Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 65535), tris = [], fl = [];
-  for (let i = 0; i < I.length; i += 3) { const a = [P[I[i] * 3], P[I[i] * 3 + 1], P[I[i] * 3 + 2]], b = [P[I[i + 1] * 3], P[I[i + 1] * 3 + 1], P[I[i + 1] * 3 + 2]], c = [P[I[i + 2] * 3], P[I[i + 2] * 3 + 1], P[I[i + 2] * 3 + 2]]; const n = cross(sub(b, a), sub(c, a)), m = len(n); if (m < 1e-12) continue; tris.push({ i, a, b, c, u: scale(n, 1 / m), ar: m / 2 }); }
+  const tol = Math.max(1.5e-4, 2.5 * Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 65535), tris = [], fl = [], flat = [];
+  for (let i = 0; i < I.length; i += 3) { const a = [P[I[i] * 3], P[I[i] * 3 + 1], P[I[i] * 3 + 2]], b = [P[I[i + 1] * 3], P[I[i + 1] * 3 + 1], P[I[i + 1] * 3 + 2]], c = [P[I[i + 2] * 3], P[I[i + 2] * 3 + 1], P[I[i + 2] * 3 + 2]]; const n = cross(sub(b, a), sub(c, a)), m = len(n); if (m < 1e-12 || m / Math.max(len(sub(b, a)), len(sub(c, b)), len(sub(a, c))) < tol) { flat.push({ i, a, b, c }); continue; } tris.push({ i, a, b, c, u: scale(n, 1 / m), ar: m / 2 }); }
   tris.sort((x, y) => y.ar - x.ar);
   for (const t of tris) { let f = null; for (const g of fl) if (dot(g.n, t.u) > 0 && Math.abs(dot(g.n, t.a) - g.d) < tol && Math.abs(dot(g.n, t.b) - g.d) < tol && Math.abs(dot(g.n, t.c) - g.d) < tol) { f = g; break; } if (!f) { if (t.ar < 2e-5) continue; fl.push(f = { n: t.u, d: dot(t.u, t.a), t: [], ar: 0 }); faces.set(fl.length, f); } f.t.push(I[t.i], I[t.i + 1], I[t.i + 2]); f.ar += t.ar; }
+  // a triangle with no area, or thinner than the rounding, has no reliable facing direction: it belongs to the face whose
+  // triangles share its edges; left out, it leaves a spike on a hole's edge
+  for (const t of flat) { const e = [[I[t.i], I[t.i + 1]], [I[t.i + 1], I[t.i + 2]], [I[t.i + 2], I[t.i]]]; let best = null, bs = 0; for (const g of fl) { if (Math.abs(dot(g.n, t.a) - g.d) > tol || Math.abs(dot(g.n, t.b) - g.d) > tol || Math.abs(dot(g.n, t.c) - g.d) > tol) continue; if (!g.E) { g.E = new Set(); for (let i = 0; i < g.t.length; i += 3) for (let j = 0; j < 3; j++) g.E.add(g.t[i + j] + '_' + g.t[i + (j + 1) % 3]); } const s = e.filter(([a, b]) => g.E.has(b + '_' + a)).length; if (s > bs) { bs = s; best = g; } } if (best) best.t.push(I[t.i], I[t.i + 1], I[t.i + 2]); }
   for (const f of faces.values()) {
     if (f.t.length < 24) continue; const E = new Map();
     for (let i = 0; i < f.t.length; i += 3) for (let j = 0; j < 3; j++) { const a = f.t[i + j], b = f.t[i + (j + 1) % 3], r = b + '_' + a; if (E.has(r)) E.delete(r); else E.set(a + '_' + b, [a, b]); }
