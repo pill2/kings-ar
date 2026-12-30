@@ -1,0 +1,43 @@
+import os,sys
+T=os.environ.get('KT','/tmp/kings-test')
+from playwright.sync_api import sync_playwright
+U='http://localhost:8766/'; errs=[]
+def page(b,tag):
+    c=b.new_context(accept_downloads=True); q=c.new_page()
+    q.on('console',lambda m: errs.append(tag+': '+m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None); q.on('pageerror',lambda e: errs.append(tag+' PAGEERR '+str(e)))
+    return c,q
+def signin(q,email):
+    q.fill('#kce',email); q.click('#kcs'); q.wait_for_selector('#kcc'); q.fill('#kcc','123456'); q.click('#kcv'); q.wait_for_load_state('load'); q.wait_for_timeout(3500)
+with sync_playwright() as p:
+    b=p.chromium.launch(); ca,A=page(b,'A'); A.goto(U); A.wait_for_timeout(2000); signin(A,'owner@test.co')
+    A.set_input_files('#ifc',T+'/Test portal frame.ifc'); A.wait_for_timeout(9000)
+    A.click('#jt button[data-t=wd]'); A.fill('#rgk','C1'); A.fill('#rgi','W1'); A.fill('#rgc','Base plate'); A.fill('#rgr','Dwg 101 B'); A.fill('#rgx','Column foot'); A.click('button[data-rg=add]'); A.wait_for_timeout(400)
+    d=A.locator('#rgl details').first; d.locator('summary').click(); d.locator('[data-f=st]').select_option('Inspection report recorded'); d.locator('[data-f=ref]').fill('MPI-0042'); d.locator('button[data-rg=wev]').click(); A.wait_for_timeout(500)
+    print('1 weld with report recorded, nothing attached:',[x for x in A.inner_text('#rgl').split('\n') if 'attached' in x])
+    A.click('#jt button[data-t=qa]'); A.wait_for_timeout(400); print('2 QA flags it:','with no report attached' in A.inner_text('#jp'), '|', [x for x in A.inner_text('#jp').replace('\n',' | ').split(' | ') if 'report attached' in x])
+    A.click('#jt button[data-t=ev]'); A.wait_for_timeout(400); A.fill('#evp','nonsense'); A.click('#eva'); print('3 bad piece:',A.inner_text('#evm'))
+    A.fill('#evp',''); A.select_option('#evk','Inspection report'); A.fill('#evr','MPI-0042'); A.select_option('#evw',index=1); A.set_input_files('#evf',T+'/MPI report 0042.pdf'); A.wait_for_timeout(1500)
+    print('4 document list:',A.inner_text('#evl').replace('\n',' | ')[:260])
+    href=A.get_attribute('#evl a','href'); r=A.evaluate("async u=>{const r=await fetch(u);return r.status+' '+(await r.blob()).size+' bytes'}",href); print('5 document opens:',r)
+    A.click('#jt button[data-t=wd]'); A.wait_for_timeout(400); print('6 weld now:',[x for x in A.inner_text('#rgl').split('\n') if 'attached' in x])
+    A.click('#jt button[data-t=ev]'); A.wait_for_timeout(300); A.click('[data-evo]'); A.wait_for_timeout(500); print('7 withdrawn:', 'Withdrawn' in A.inner_text('#evl'), '| current count line:',A.inner_text('#evl').split('\n')[0]); A.click('[data-evo]'); A.wait_for_timeout(400)
+    A.click('#jt button[data-t=jc]'); A.fill('#rgk','C1'); A.fill('#rgw','Dai Jones'); A.fill('#rgh','2'); A.click('button[data-rg=add]'); A.wait_for_timeout(400)
+    with A.expect_download() as dl: A.click('button[data-rg=pdf]')
+    dl.value.save_as(T+'/jobcard_qr.pdf'); print('8 job card pdf saved')
+    A.click('#jt button[data-t=qa]'); A.wait_for_timeout(300)
+    with A.expect_download() as dl: A.click('#qap')
+    dl.value.save_as(T+'/completion2.pdf')
+    jid=A.evaluate("__k.J.id"); A.wait_for_timeout(2500)
+    cb,B=page(b,'B'); B.goto(U); B.wait_for_timeout(1500); signin(B,'fitter@test.co'); A.goto(U); A.wait_for_timeout(3000); A.click('button[data-a=edit]'); A.wait_for_timeout(1200); B.click('#kcr'); B.wait_for_load_state('load'); B.wait_for_timeout(7000)
+    print('9 B has the job:',B.locator('[data-j]').count(),'| B files:',len(B.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())")),'| B docs:',len(B.evaluate("Object.keys(kstore.docs)")))
+    B.click('[data-j]'); B.wait_for_timeout(5000); B.click('#jt button[data-t=board]'); B.wait_for_timeout(500); print('10 fitter sees a Remove button:',B.locator('#rmj').count())
+    B.goto(U+'#j='+jid+'&p=C1'); B.reload(); B.wait_for_timeout(7000); print('11 QR link opens the piece on B:',B.inner_text('#title'))
+    A.click('[data-j]'); A.wait_for_timeout(5000); A.click('#jt button[data-t=board]'); A.wait_for_timeout(500); A.click('#rmj'); A.wait_for_timeout(300); print('12 owner asked to confirm:',A.inner_text('#jp')[-190:].replace('\n',' | '))
+    A.click('#rmn'); A.wait_for_timeout(300); print('13 keep it: job still open:',A.inner_text('#title')); A.click('#rmj'); A.wait_for_timeout(300); A.click('#rmy'); A.wait_for_timeout(5000)
+    print('14 A after removal: jobs',A.locator('[data-j]').count(),'| docs for job',A.evaluate("p=>Object.keys(kstore.docs).filter(k=>k.startsWith('jobs/'+p+'/')).length",jid),'| files',len(A.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())")))
+    B.goto(U); B.wait_for_timeout(6000); B.reload(); B.wait_for_timeout(6000)
+    print('15 B after removal: jobs',B.locator('[data-j]').count(),'| docs for job',B.evaluate("p=>Object.keys(kstore.docs).filter(k=>k.startsWith('jobs/'+p+'/')).length",jid),'| files',len(B.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())")))
+    A.reload(); A.wait_for_timeout(5000); print('16 A after reload: jobs',A.locator('[data-j]').count(),'| files',len(A.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())")))
+    b.close()
+print('ERRORS',errs)
+sys.exit(1 if errs else 0)
