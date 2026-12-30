@@ -13,7 +13,7 @@ create table if not exists public.members (
   is_owner boolean not null default false,
   created_at timestamptz not null default now()
 );
-alter table public.members add column if not exists commercial boolean not null default false;   -- office sign-ins: tender figures, hours, job cards, planner
+alter table public.members add column if not exists commercial boolean not null default false;   -- office sign-ins also get the tender figures
 alter table public.members enable row level security;
 
 create table if not exists public.docs (
@@ -37,7 +37,7 @@ create or replace function public.sees_commercial() returns boolean language sql
 $$ select exists (select 1 from members where user_id = auth.uid() and approved and (commercial or is_owner)) $$;
 -- records a workshop sign-in is never sent and cannot write
 create or replace function public.is_commercial(p text) returns boolean language sql immutable as
-$$ select p like 'planner/%' or p ~ '^jobs/[^/]+/(tender|time|jc)/' $$;
+$$ select p ~ '^jobs/[^/]+/tender/' $$;
 
 -- every new sign-in gets a row that waits for approval; only the owner's email is approved straight away
 create or replace function public.new_member() returns trigger language plpgsql security definer set search_path = public as $$

@@ -10,7 +10,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         u=urllib.parse.urlparse(s.path); name=u.path[len('/fake/'):]; qs=urllib.parse.parse_qs(u.query)
         body=s.rfile.read(int(s.headers.get('content-length',0))); me=next((x for x in users.values() if x['user_id']==s.headers.get('x-user')),None)
         ok=lambda d=None: s.out(200,{'data':d}); no=lambda m='denied': s.out(403,{'error':m})
-        appr=bool(me and me['approved']); wr=bool(appr and me['can_write']); cm=bool(appr and (me.get('commercial') or me['is_owner'])); hid=lambda p: (not cm) and bool(re.match(r'(jobs/[^/]+/(tender|time|jc)/|planner/)',p))
+        appr=bool(me and me['approved']); wr=bool(appr and me['can_write']); cm=bool(appr and (me.get('commercial') or me['is_owner'])); hid=lambda p: (not cm) and bool(re.match(r'jobs/[^/]+/tender/',p))
         if name=='fup':
             if not wr: return no()
             files[qs['id'][0]]=(body,qs.get('t',[''])[0]); return ok()
