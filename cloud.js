@@ -44,8 +44,8 @@
     if (fbusy || !on()) return; fbusy = true;
     try {
       const have = new Set(await S.tx('files', 'readonly', s => s.getAllKeys())), there = new Set(); let off = 0;
-      for (; ;) { const { data, error } = await sb.storage.from('files').list('', { limit: 100, offset: off }); if (error || !data) throw 0; for (const o of data) { there.add(o.name); if (S.docs['gone/' + o.name]) { if (mem.can_write) sb.storage.from('files').remove([o.name]).then(() => { }, () => { }); continue; } if (have.has(o.name)) continue; const { data: b } = await sb.storage.from('files').download(o.name); if (b) await S.tx('files', 'readwrite', s => s.put({ t: b.type || 'application/octet-stream', b }, o.name)); } if (data.length < 100) break; off += 100; }
-      for (const id of have) { if (S.docs['gone/' + id]) { delete dfile[id]; await S.tx('files', 'readwrite', s => s.delete(id)); } else if (!there.has(id)) dfile[id] = 1; } keep(); flushSoon();
+      for (; ;) { const { data, error } = await sb.storage.from('files').list('', { limit: 100, offset: off }); if (error || !data) throw 0; for (const o of data) { if (o.name.startsWith('.')) continue; there.add(o.name); if (S.docs['gone/' + o.name]) { if (mem.can_write) sb.storage.from('files').remove([o.name]).then(() => { }, () => { }); continue; } if (have.has(o.name)) continue; const { data: b } = await sb.storage.from('files').download(o.name); if (b) await S.tx('files', 'readwrite', s => s.put({ t: b.type || 'application/octet-stream', b }, o.name)); } if (data.length < 100) break; off += 100; }
+      for (const id of have) { if (S.docs['gone/' + id] || String(id).startsWith('.')) { delete dfile[id]; await S.tx('files', 'readwrite', s => s.delete(id)); } else if (!there.has(id)) dfile[id] = 1; } keep(); flushSoon();
     } catch (e) { }
     fbusy = false;
   }
