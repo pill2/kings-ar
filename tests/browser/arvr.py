@@ -15,8 +15,13 @@ def usd(path):
     try:
         from pxr import Usd,UsdGeom
     except Exception: return 'usd-core not installed, size not checked'
-    st=Usd.Stage.Open(path); mpu=UsdGeom.GetStageMetersPerUnit(st); bb=UsdGeom.BBoxCache(Usd.TimeCode.Default(),['default','render']).ComputeWorldBound(st.GetPseudoRoot()).ComputeAlignedRange(); s=bb.GetSize()
-    return 'opens, %d meshes, size in metres %s'%(len([p for p in st.Traverse() if p.GetTypeName()=='Mesh']),' x '.join('%.3f'%(v*mpu) for v in sorted(s,reverse=True)))
+    st=Usd.Stage.Open(path); mpu=UsdGeom.GetStageMetersPerUnit(st); ms=[p for p in st.Traverse() if p.GetTypeName()=='Mesh']; steel=[p for p in ms if p.GetName().startswith('steel')]; labs=[p for p in ms if p.GetName().startswith('label')]
+    bc=UsdGeom.BBoxCache(Usd.TimeCode.Default(),['default','render']); lo=[1e9]*3; hi=[-1e9]*3
+    for p in steel:
+        r=bc.ComputeWorldBound(p).ComputeAlignedRange()
+        for i in range(3): lo[i]=min(lo[i],r.GetMin()[i]); hi[i]=max(hi[i],r.GetMax()[i])
+    tex=[x for x in st.Traverse() if x.GetTypeName()=='Shader' and x.GetAttribute('inputs:file')]; ok=sum(1 for x in tex if x.GetAttribute('inputs:file').Get() and x.GetAttribute('inputs:file').Get().resolvedPath)
+    return 'opens, %d steel meshes, steel size in metres %s, %d size signs (two faces each), %d of %d sign pictures found in the file'%(len([p for p in ms if p.GetName().startswith('steel')]),' x '.join('%.3f'%((hi[i]-lo[i])*mpu) for i in sorted(range(3),key=lambda i:lo[i]-hi[i])),len(labs)//2,ok,len(tex))
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']); ca,A=page(b,'A'); A.goto(U); A.wait_for_timeout(2000)
     A.set_input_files('#ifc',T+'/Test portal frame.ifc'); A.wait_for_timeout(9000); jid=A.evaluate("__k.J.id")
