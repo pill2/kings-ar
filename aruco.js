@@ -1279,17 +1279,77 @@ function points(pts, W, H, f0, free, q0, tap) { const cx = W / 2, cy = H / 2, F 
   tries.sort((a, b) => a.c - b.c); const B = tries[0], n = pts.length, off = pts.map((_, i) => Math.hypot(B.r[2 * i], B.r[2 * i + 1]) * tap), alt = tries.find(x => x.c > B.c + 1e-6 && Math.hypot(x.q[0] - B.q[0], x.q[1] - B.q[1], x.q[2] - B.q[2]) > .08); const rms = Math.sqrt(off.reduce((s, x) => s + x * x, 0) / n);
   return pack(B.q, B.J, W, H, f0, { scale: Math.max(1, rms / tap), floor: 1.5, rms, off, by: 'points', unsure: !!alt && alt.c < B.c * 2 + 4 }); }
 // segs: model edges [[a,b],...] in mm to line up on; tris: flat list of triangle corners for hiding edges at the back
-function snap(g, W, H, pose, segs, tris, pts, f0, free, tap) {
+function snap(g, W, H, pose, segs, tris, pts, f0, free, tap, opt) {
   const cx = W / 2, cy = H / 2, at = (x, y) => { if (x < 1 || y < 1 || x > W - 2 || y > H - 2) return NaN; const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, i = b * W + a; return (g[i] * (1 - u) + g[i + 1] * u) * (1 - v) + (g[i + W] * (1 - u) + g[i + W + 1] * u) * v; };
-  const T = []; if (Array.isArray(tris)) for (let i = 0; i < tris.length; i += 3) { const a = tris[i], e1 = sub(tris[i + 1], a), e2 = sub(tris[i + 2], a); T.push([a, e1, e2]); }
+  const T = tris && tris.T || []; if (Array.isArray(tris)) for (let i = 0; i < tris.length; i += 3) { const a = tris[i], e1 = sub(tris[i + 1], a), e2 = sub(tris[i + 2], a); T.push([a, e1, e2]); }
   const hidden = typeof tris === 'function' ? tris : (p, eye) => { const d = sub(eye, p), L = Math.hypot(...d), u = d.map(x => x / L), o = p.map((x, k) => x + u[k] * 2.5); for (const [a, e1, e2] of T) { const h = cross(u, e2), k = dot(e1, h); if (Math.abs(k) < 1e-9) continue; const s = sub(o, a), v = dot(s, h) / k; if (v < 0 || v > 1) continue; const c = cross(s, e1), w = dot(u, c) / k; if (w < 0 || v + w > 1) continue; const t = dot(e2, c) / k; if (t > 1) return true; } return false; };
-  let q = pose.q.slice(), last = null, eye = pose.eye; const S = []; for (const [a, b] of segs) { const pa = pose.px(a), pb = pose.px(b), L = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]); if (L < 14) continue; const n = Math.min(40, Math.max(3, Math.round(L / 28))); for (let i = 0; i < n; i++) { const t = (i + .5) / n, p = a.map((x, k) => x + (b[k] - x) * t); if (!hidden(p, eye)) S.push([p, a, b]); } } if (S.length < 24) return null; if (S.length > 2500) { const k = S.length / 2500, z = S.slice(); S.length = 0; for (let i = 0; i < 2500; i++) S.push(z[Math.floor(i * k)]); } const reach = Math.max(6, Math.min(W / 90, 2.2 * Math.max(tap, pose.rms)));
-  for (const rad of [reach, reach * .6, reach * .35, Math.max(3, W / 1000)]) {
+  let q = pose.q.slice(), last = null, eye = pose.eye; const S = []; for (const [a, b] of segs) { const pa = pose.px(a), pb = pose.px(b), L = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]); if (L < 14) continue; const n = Math.min(40, Math.max(3, Math.round(L / 28))); for (let i = 0; i < n; i++) { const t = (i + .5) / n, p = a.map((x, k) => x + (b[k] - x) * t); if (!hidden(p, eye)) S.push([p, a, b]); } } if (S.length < 24) { root.KAr.why = 'few edge samples ' + S.length; return null; } const cap = opt && opt.max || 2500; if (S.length > cap) { const k = S.length / cap, z = S.slice(); S.length = 0; for (let i = 0; i < cap; i++) S.push(z[Math.floor(i * k)]); } const reach = opt && opt.reach || Math.max(6, Math.min(W / 90, 2.2 * Math.max(tap, pose.rms)));
+  for (const rad of opt && opt.quick ? [reach, reach * .5, 3] : [reach, reach * .6, reach * .35, Math.max(3, W / 1000)]) {
     const R = rot(q), t = q.slice(3, 6), f = f0 * Math.exp(q[6]), px = p => { const c = apply(R, t, p); return [f * c[0] / c[2] + cx, f * c[1] / c[2] + cy]; }, M = [];
     for (const [p, a, b] of S) { const c = px(p), pa = px(a), pb = px(b), L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1, nx = -(pb[1] - pa[1]) / L, ny = (pb[0] - pa[0]) / L, tx = -ny, ty = nx, K = Math.ceil(rad) + 2, v = []; for (let k = -K; k <= K; k++) { let s = 0; for (const o of [-2, 0, 2]) s += at(c[0] + nx * k + tx * o, c[1] + ny * k + ty * o); v.push(s / 3); } let best = 0, bk = 0; for (let k = 2; k < v.length - 2; k++) { const e = Math.abs(v[k + 1] + v[k + 2] - v[k - 1] - v[k - 2]) / 2, d = k - K, w = e * (1 - .45 * Math.abs(d) / rad); if (Math.abs(d) <= rad && w > best) { best = w; bk = k; } } if (!(best > 7)) continue; const e = k => Math.abs(v[k + 1] + v[k + 2] - v[k - 1] - v[k - 2]), y0 = e(Math.max(2, bk - 1)), y1 = e(bk), y2 = e(Math.min(v.length - 3, bk + 1)), z = y0 - 2 * y1 + y2, o = bk - K + (Math.abs(z) > 1e-6 ? Math.max(-.5, Math.min(.5, .5 * (y0 - y2) / z)) : 0); M.push({ p, n: [nx, ny], d: nx * (c[0] + nx * o) + ny * (c[1] + ny * o) }); }
-    if (M.length < 20) return null; const F = sc => v => { const R = rot(v), t = v.slice(3, 6), f = f0 * Math.exp(v[6]), o = []; for (const m of M) { const c = apply(R, t, m.p), e = (m.n[0] * (f * c[0] / c[2] + cx) + m.n[1] * (f * c[1] / c[2] + cy) - m.d) / sc; o.push(Math.sign(e) * Math.sqrt(Math.log(1 + e * e))); } const k = Math.sqrt(M.length / 40); for (const { p, xy } of pts) { const c = apply(R, t, p); o.push((f * c[0] / c[2] + cx - xy[0]) / (tap * 1.6) * k * .5, (f * c[1] / c[2] + cy - xy[1]) / (tap * 1.6) * k * .5); } o.push(v[6] * free); return o; };
-    const sc = Math.max(.8, rad / 4), r = lm(F(sc), q, 25); q = r.q; last = { r, sc, M, F }; }
+    if (M.length < 20) { root.KAr.why = 'few edges found ' + M.length + ' of ' + S.length + ' rad ' + rad.toFixed(1); return null; } const F = sc => v => { const R = rot(v), t = v.slice(3, 6), f = f0 * Math.exp(v[6]), o = []; for (const m of M) { const c = apply(R, t, m.p), e = (m.n[0] * (f * c[0] / c[2] + cx) + m.n[1] * (f * c[1] / c[2] + cy) - m.d) / sc; o.push(Math.sign(e) * Math.sqrt(Math.log(1 + e * e))); } const k = Math.sqrt(M.length / 40); for (const { p, xy } of pts) { const c = apply(R, t, p); o.push((f * c[0] / c[2] + cx - xy[0]) / (tap * 1.6) * k * .5, (f * c[1] / c[2] + cy - xy[1]) / (tap * 1.6) * k * .5); } o.push(v[6] * free); return o; };
+    const sc = Math.max(.8, rad / 4), r = lm(F(sc), q, opt && opt.quick ? 10 : 25); q = r.q; last = { r, sc, M, F }; }
   const R = rot(q), t = q.slice(3, 6), f = f0 * Math.exp(q[6]), res = last.M.map(m => { const c = apply(R, t, m.p); return Math.abs(m.n[0] * (f * c[0] / c[2] + cx) + m.n[1] * (f * c[1] / c[2] + cy) - m.d); }), good = res.filter(x => x < 2.5).length, share = good / S.length; const moved = Math.max(...pts.map(({ p, xy }) => { const c = apply(R, t, p); return Math.hypot(f * c[0] / c[2] + cx - xy[0], f * c[1] / c[2] + cy - xy[1]); }));
-  if (share < .45 || moved > Math.max(4.5 * tap, 3 * pose.rms + 3 * tap)) return null; const s = res.filter(x => x < 2.5), rms = Math.sqrt(s.reduce((a, x) => a + x * x, 0) / s.length); return pack(q, last.r.J, W, H, f0, { scale: 1.6 * Math.max(1, last.sc) , floor: 1.5, rms, off: pose.off, by: 'edges', share, unsure: pose.unsure }); }
-Object.assign(root.KAr, { points, snap, irot, rot, apply });
+  if (share < (opt && opt.share || .45) || moved > Math.max(4.5 * tap, 3 * pose.rms + 3 * tap)) { root.KAr.why = 'share ' + share.toFixed(2) + ' moved ' + moved.toFixed(1); return null; } const s = res.filter(x => x < 2.5), rms = Math.sqrt(s.reduce((a, x) => a + x * x, 0) / s.length); return pack(q, last.r.J, W, H, f0, { scale: 1.6 * Math.max(1, last.sc) , floor: 1.5, rms, off: pose.off, by: 'edges', share, unsure: pose.unsure }); }
+/* Following the steel with no card in view. Once a card (or matched corners) has fixed where the piece is, marks on its
+   surface are followed from one camera frame to the next and the model is pulled back onto the steel's own edges each time. */
+function mk(q, W, H, f0, extra) { return pack(q, STEP.map((_, i) => STEP.map((_, j) => i === j ? 1 : 0)), W, H, f0, { scale: 1, floor: 1.5, rms: 1, off: [], ...extra }); }
+function pyramid(g, W, H) { const L = [{ g, W, H }]; for (let k = 0; k < 3; k++) { const a = L[k], w = a.W >> 1, h = a.H >> 1, o = new Uint8Array(w * h); for (let y = 0; y < h; y++) { const r = 2 * y * a.W; for (let x = 0; x < w; x++) { const i = r + 2 * x; o[y * w + x] = (a.g[i] + a.g[i + 1] + a.g[i + a.W] + a.g[i + a.W + 1] + 2) >> 2; } } L.push({ g: o, W: w, H: h }); } return L; }
+const bil = (a, x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, i = Y * a.W + X, g = a.g; return (g[i] * (1 - u) + g[i + 1] * u) * (1 - v) + (g[i + a.W] * (1 - u) + g[i + a.W + 1] * u) * v; };
+const RW = 7, NW = 2 * RW + 1, tI = new Float32Array(NW * NW), tX = new Float32Array(NW * NW), tY = new Float32Array(NW * NW);
+function lk1(A, B, x, y, gx, gy) {
+  let dx = (gx || 0) / 8, dy = (gy || 0) / 8, res = 0;
+  for (let l = 3; l >= 0; l--) {
+    const a = A[l], b = B[l], s = 1 / (1 << l), px = x * s, py = y * s, m = RW + 2;
+    if (px < m || py < m || px > a.W - m - 1 || py > a.H - m - 1) { if (l === 0) return null; dx *= 2; dy *= 2; continue; }
+    let gxx = 0, gxy = 0, gyy = 0, k = 0;
+    for (let j = -RW; j <= RW; j++) for (let i = -RW; i <= RW; i++, k++) { const X = px + i, Y = py + j, ix = (bil(a, X + 1, Y) - bil(a, X - 1, Y)) / 2, iy = (bil(a, X, Y + 1) - bil(a, X, Y - 1)) / 2; tI[k] = bil(a, X, Y); tX[k] = ix; tY[k] = iy; gxx += ix * ix; gxy += ix * iy; gyy += iy * iy; }
+    const det = gxx * gyy - gxy * gxy, lam = (gxx + gyy - Math.sqrt((gxx - gyy) * (gxx - gyy) + 4 * gxy * gxy)) / 2;
+    if (lam < NW * NW * 1.5 || det < 1e-6) { if (l === 0) return null; dx *= 2; dy *= 2; continue; }
+    for (let it = 0; it < 10; it++) {
+      const qx = px + dx, qy = py + dy; if (qx < m || qy < m || qx > b.W - m - 1 || qy > b.H - m - 1) return null;
+      let bx = 0, by = 0; k = 0; for (let j = -RW; j <= RW; j++) for (let i = -RW; i <= RW; i++, k++) { const d = tI[k] - bil(b, qx + i, qy + j); bx += d * tX[k]; by += d * tY[k]; }
+      const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy; if (ux * ux + uy * uy < 9e-4) break;
+    }
+    if (l === 0) { const qx = px + dx, qy = py + dy; if (qx < m || qy < m || qx > b.W - m - 1 || qy > b.H - m - 1) return null; k = 0; for (let j = -RW; j <= RW; j++) for (let i = -RW; i <= RW; i++, k++) res += Math.abs(tI[k] - bil(b, qx + i, qy + j)); if (res / (NW * NW) > 14) return null; }
+    if (l > 0) { dx *= 2; dy *= 2; }
+  }
+  return [x + dx, y + dy];
+}
+function corners(a, cell) { const W = a.W, H = a.H, g = a.g, xx = new Float32Array(W * H), xy = new Float32Array(W * H), yy = new Float32Array(W * H);
+  for (let y = 1; y < H - 1; y++) for (let x = 1, i = y * W + 1; x < W - 1; x++, i++) { const ix = g[i + 1] - g[i - 1], iy = g[i + W] - g[i - W]; xx[i] = ix * ix; xy[i] = ix * iy; yy[i] = iy * iy; }
+  const box = s => { const t = new Float32Array(W * H), o = new Float32Array(W * H); for (let y = 0; y < H; y++) { let r = 0; const b = y * W; for (let x = 0; x < W; x++) { r += s[b + x]; if (x >= 5) r -= s[b + x - 5]; t[b + x] = r; } } for (let x = 0; x < W; x++) { let r = 0; for (let y = 0; y < H; y++) { r += t[y * W + x]; if (y >= 5) r -= t[(y - 5) * W + x]; o[y * W + x] = r; } } return o; };
+  const A = box(xx), B = box(xy), C = box(yy), out = [];
+  for (let cy = 10; cy + cell < H - 10; cy += cell) for (let cx = 10; cx + cell < W - 10; cx += cell) { let best = 0, bx = 0, by = 0; for (let y = cy; y < cy + cell; y++) for (let x = cx, i = y * W + cx; x < cx + cell; x++, i++) { const a = A[i], c = C[i], b = B[i], l = (a + c - Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 2; if (l > best) { best = l; bx = x; by = y; } } if (best > 600) out.push([bx - 2, by - 2, best]); }
+  return out.sort((p, q) => q[2] - p[2]); }
+function tracker(segs, tris) {
+  const T = []; for (let i = 0; i < tris.length; i += 3) { const a = tris[i]; T.push([a, sub(tris[i + 1], a), sub(tris[i + 2], a)]); }
+  let st = null;
+  const cast = (R, eye, f, cx, cy, x, y) => { const a = (x - cx) / f, b = (y - cy) / f, u = [R[0] * a + R[3] * b + R[6], R[1] * a + R[4] * b + R[7], R[2] * a + R[5] * b + R[8]]; let best = Infinity; for (const [o, e1, e2] of T) { const h = cross(u, e2), k = dot(e1, h); if (Math.abs(k) < 1e-9) continue; const s = sub(eye, o), v = dot(s, h) / k; if (v < 0 || v > 1) continue; const c = cross(s, e1), w = dot(u, c) / k; if (w < 0 || v + w > 1) continue; const t = dot(e2, c) / k; if (t > 1 && t < best) best = t; } return best < Infinity ? { t: best, p: [eye[0] + u[0] * best, eye[1] + u[1] * best, eye[2] + u[2] * best] } : null; };
+  const seed = (pose, P) => { const R = rot(pose.q), cx = st.W / 2, cy = st.H / 2, f = st.f, eye = pose.eye; for (const [x, y] of corners(P[1], 14)) { if (st.pts.length >= 70) break; const X = 2 * x + 1, Y = 2 * y + 1; if (st.pts.some(a => Math.abs(a.xy[0] - X) < 22 && Math.abs(a.xy[1] - Y) < 22)) continue; const h = cast(R, eye, f, cx, cy, X, Y); if (!h) continue; let ok = true; for (const [i, j] of [[9, 0], [-9, 0], [0, 9], [0, -9]]) { const n = cast(R, eye, f, cx, cy, X + i, Y + j); if (!n || Math.abs(n.t - h.t) > .04 * h.t) { ok = false; break; } } if (ok) st.pts.push({ p: h.p, xy: [X, Y] }); } };
+  return {
+    get on() { return !!st; },
+    drop() { st = null; },
+    anchor(g, W, H, pose) { st = { P: pyramid(g, W, H), W, H, f: pose.f, q: [...pose.q.slice(0, 6), 0], pts: [], age: 0, fail: 0, v: null }; seed(mk(st.q, W, H, st.f), st.P); },
+    step(g, W, H, fix) {
+      if (!st || W !== st.W || H !== st.H) return null; const P = pyramid(g, W, H), cx = W / 2, cy = H / 2, f = st.f; let use = [];
+      const gq = st.v ? st.q.map((x, i) => i < 6 ? x + st.v[i] : x) : st.q, gR = rot(gq), gt = gq.slice(3, 6);
+      for (const a of st.pts) { const c = apply(gR, gt, a.p), gx = c[2] > 1 ? f * c[0] / c[2] + cx - a.xy[0] : 0, gy = c[2] > 1 ? f * c[1] / c[2] + cy - a.xy[1] : 0, n = lk1(st.P, P, a.xy[0], a.xy[1], gx, gy); if (!n) continue; const b = lk1(P, st.P, n[0], n[1], a.xy[0] - n[0], a.xy[1] - n[1]); if (!b || Math.hypot(b[0] - a.xy[0], b[1] - a.xy[1]) > .8) continue; use.push({ p: a.p, xy: n }); }
+      const marks = use.length; if (fix) for (let k = 0; k < 3; k++) use.push(...fix);
+      let q = use.length >= 6 ? gq.slice() : st.q.slice(), rms = 2;
+      if (use.length >= 6) for (let pass = 0; pass < 3; pass++) { if (fix && pass) break; const u = use, F = v => { const R = rot(v), t = v.slice(3, 6), o = []; for (const { p, xy } of u) { const c = apply(R, t, p); if (c[2] < 1) { o.push(1e3, 1e3); continue; } const ex = f * c[0] / c[2] + cx - xy[0], ey = f * c[1] / c[2] + cy - xy[1], e = Math.hypot(ex, ey), w = e > 3 ? Math.sqrt(3 / e) : 1; o.push(ex * w, ey * w); } o.push(v[6] * 1e4); return o; }, r = lm(F, q, 12); q = r.q; const R = rot(q), t = q.slice(3, 6), off = u.map(({ p, xy }) => { const c = apply(R, t, p); return Math.hypot(f * c[0] / c[2] + cx - xy[0], f * c[1] / c[2] + cy - xy[1]); }), med = off.slice().sort((a, b) => a - b)[off.length >> 1], lim = Math.max(2, 3 * med), kept = u.filter((_, i) => off[i] < lim), ok = off.filter(x => x < lim); rms = Math.sqrt(ok.reduce((s, x) => s + x * x, 0) / Math.max(1, ok.length)); if (kept.length === u.length || kept.length < 6) break; use = kept; }
+      else if (st.v) q = q.map((x, i) => i < 6 ? x + st.v[i] : x);
+      const good = use.length >= 6, p0 = mk(q, W, H, f, { rms: Math.max(1, rms) });
+      let s = snap(g, W, H, p0, segs, { T }, good ? use : [], f, 1e4, 1.5, { max: 500, quick: 1, share: .3, reach: good ? Math.max(5, W / 220) : Math.max(10, W / 70) });
+      if (!s && good) s = snap(g, W, H, p0, segs, { T }, use, f, 1e4, 1.5, { max: 500, quick: 1, share: .3, reach: Math.max(10, W / 70) });
+      if (!s && good && use.length >= 12 && rms < 1.2) { s = p0; s.loose = 1; }
+      if (!s) { if (++st.fail > 8) st = null; return null; }
+      st.fail = s.loose ? st.fail + 1 : 0; if (st.fail > 6) { st = null; return null; }
+      const R = rot(s.q), t = s.q.slice(3, 6); st.v = s.q.slice(0, 6).map((x, i) => x - st.q[i]); st.q = [...s.q.slice(0, 6), 0];
+      st.pts = use.slice(0, marks).filter(({ p, xy }) => { const c = apply(R, t, p); return Math.hypot(f * c[0] / c[2] + cx - xy[0], f * c[1] / c[2] + cy - xy[1]) < 3; });
+      st.P = P; if (st.pts.length < 45) seed(mk(st.q, W, H, f), P);
+      s.by = 'track'; s.age = ++st.age; s.marks = st.pts.length; s.unsure = false; return s; }
+  };
+}
+Object.assign(root.KAr, { points, snap, irot, rot, apply, tracker });
 })(typeof self !== 'undefined' ? self : globalThis);
