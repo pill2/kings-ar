@@ -12,7 +12,7 @@
   const info = () => ({ state, email: ses?.user?.email || '', me: mem, waiting: Object.keys(dirty).length + Object.keys(dfile).length });
   const say = () => subs.forEach(f => { try { f(info()); } catch (e) { } });
   const on = () => !!(ses && mem?.approved);
-  const COMMERCIAL = /^jobs\/[^/]+\/tender\//; /* kept from workshop sign-ins; the database enforces the same */
+  const COMMERCIAL = /^jobs\/[^/]+\/tender\/|^planner\/costs$/; /* kept from workshop sign-ins; the database enforces the same */
   const keep = () => { LS.set('kc-dirty', dirty); LS.set('kc-dfile', dfile); };
 
   async function whoami() { try { const { data, error } = await sb.from('members').select('*').eq('user_id', ses.user.id).maybeSingle(); if (!error) { mem = data || null; LS.set('kc-mem', mem); } } catch (e) { } if (mem && mem.user_id !== ses.user.id) mem = null; }

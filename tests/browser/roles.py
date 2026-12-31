@@ -30,8 +30,17 @@ with sync_playwright() as p:
     r=B.evaluate("kings.use('db').then(d=>d.doc('jobs/'+__k.J.id+'/tender/main').set({sold:1})).then(()=>new Promise(r=>setTimeout(r,2500))).then(()=>1)"); A.wait_for_timeout(1500)
     print('8 workshop device tries to write a tender figure: office still has',A.evaluate("kstore.docs['jobs/'+__k.J.id+'/tender/main'].sold"),'| workshop upload queue not stuck:',B.evaluate("Object.keys(JSON.parse(localStorage.getItem('kc-dirty')||'{}')).length"))
     B.goto(U+'#j='+jid+'&play=1'); B.reload(); B.wait_for_timeout(6000); print('9 playback link on a workshop device opens:', B.inner_text('#jt button.on'))
+    # the erection planner: office types rates; they are kept apart and a workshop device is neither sent nor shown them
+    A.goto(U+'planner.html'); A.wait_for_timeout(4000); A.fill('#prefLab','10'); A.fill('#prefCrane','700'); A.click('#apply'); A.wait_for_timeout(3000)
+    pa=A.evaluate("({inState:JSON.stringify(kstore.docs['planner/state']||{}).includes('craneRate'),costs:JSON.stringify(kstore.docs['planner/costs']||null)})")
+    print('9b office planner: rate boxes shown',A.locator('#prefLab').count()==1,'| programme record carries money:',pa['inState'],'| money record:',pa['costs'][:90])
+    B.goto(U+'planner.html'); B.wait_for_timeout(7000)
+    pb=B.evaluate("({lab:!!document.getElementById('prefLab'),crane:!!document.getElementById('prefCrane'),cm:!!document.getElementById('prefCM'),gang:!!document.getElementById('prefMain'),sent:'planner/costs' in kstore.docs&&kstore.docs['planner/costs']!=null,local:/craneRate|\"labour\":10/.test(localStorage.getItem('kss-erection-planner-v2.1')||''),msg:document.getElementById('status').textContent,got:!!kstore.docs['planner/state']})")
+    print('9c workshop planner: programme received',pb['got'],'| rate boxes shown',pb['lab'] or pb['crane'] or pb['cm'],'| gang size box shown',pb['gang'],'| money record sent to it:',pb['sent'],'| money kept on the device:',pb['local'],'|',pb['msg'][:70])
+    B.click('button[data-tab=actual]'); B.wait_for_timeout(400); print('9d workshop shift record: cost box shown',B.locator('#aCost').count()==1,'| cost column shown','Cost' in B.inner_text('#actualTable'))
+    plok = (not pa['inState']) and '700' in pa['costs'] and pb['got'] and not (pb['lab'] or pb['crane'] or pb['cm'] or pb['sent'] or pb['local']) and pb['gang'] and B.locator('#aCost').count()==0
     A.goto(U); A.wait_for_timeout(3000); A.click('button[data-a=edit]'); A.wait_for_timeout(1500); B.goto(U); B.wait_for_timeout(7000)
     print('10 changed to office:',A.inner_text('#cloud table').split('\n')[-1].replace('\t',' | ')[:60],'| device now has tender records:',B.evaluate(secret))
     b.close()
 print('ERRORS',errs)
-sys.exit(1 if errs else 0)
+sys.exit(1 if errs or not plok else 0)
