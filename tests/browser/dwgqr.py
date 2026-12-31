@@ -24,6 +24,7 @@ with sync_playwright() as p:
     def piece(mk): A.evaluate("m=>__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk===m))",mk); A.wait_for_timeout(1500); A.click('#pt button[data-t=dwg]'); A.wait_for_timeout(400)
     piece('C1'); print('1 no drawing yet, QR button shown:',A.locator('#dqr').count())
     A.set_input_files('#dwgf',T+'/Drawing C1.pdf'); A.wait_for_timeout(1500); A.screenshot(path=T+'/photo.png'); A.set_input_files('#dwgf',T+'/photo.png'); A.wait_for_timeout(2000)
+    auto=A.evaluate("document.getElementById('dqc').selectedOptions[0].textContent"); A.select_option('#dqc','0'); A.wait_for_timeout(300)
     with A.expect_download() as dl: A.click('#dqr')
     dl.value.save_as(T+'/c1qr.pdf'); r=read(T+'/c1qr.pdf'); print('2 piece file:',dl.value.suggested_filename,'| pages',len(r),'|',A.inner_text('#dmsg'))
     for i,(txt,pos,land,side) in enumerate(r): print('   page',i+1,'landscape' if land else 'portrait','| code',pos,'about',side,'mm | link',(txt or '').replace(jid,'<job>')[-28:])

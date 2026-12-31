@@ -16,8 +16,19 @@ with sync_playwright() as p:
     A.wait_for_timeout(1200); print('2 filed as:',A.evaluate(KEYS))
     n1=len(A.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())"))
     A.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C2'))"); A.wait_for_timeout(1500); A.click('#pt button[data-t=dwg]')
-    A.wait_for_function("(()=>{const c=document.querySelector('#pp .dwv canvas');return c&&c.width>1000})()",timeout=30000)
+    A.wait_for_function("(()=>{const c=document.querySelector('#pp .dwv canvas');return c&&c.width>2000})()",timeout=30000)
     t=flat(A.inner_text('#pp')); print('3 C2 drawing tab:', 'opposite hand note' if 'opposite hand' in t else 'NO opposite hand note','| drawn',A.evaluate("document.querySelector('#pp .dwv canvas').width"),'px wide | job drawings listed:', 'General arrangements and lists, 1 sheet' in t)
+    import base64,cv2,numpy as np
+    def code():
+        A.wait_for_function("(()=>{const c=document.querySelector('#pp .dwv canvas');return c&&c.dataset.done})()",timeout=30000)
+        im=cv2.imdecode(np.frombuffer(base64.b64decode(A.evaluate("document.querySelector('#pp .dwv canvas').toDataURL('image/png').split(',')[1]")),np.uint8),cv2.IMREAD_COLOR); h,w=im.shape[:2]
+        for s in (1,2,1.5,3):   # the code changes with the job id and the reader misses the odd one at one size
+            txt,pts,_=cv2.QRCodeDetector().detectAndDecode(im if s==1 else cv2.resize(im,None,fx=s,fy=s,interpolation=cv2.INTER_CUBIC))
+            if txt: pts=pts/s; break
+        return (txt.split('#')[1] if txt else 'none', ('top' if pts[0][:,1].mean()/h<.5 else 'bottom')+' '+('right' if pts[0][:,0].mean()/w>.5 else 'left') if txt else '')
+    how=A.evaluate("document.getElementById('dqc').selectedOptions[0].textContent"); c1=code(); A.select_option('#dqc','2'); c2=code(); A.select_option('#dqc','4'); A.wait_for_timeout(300)
+    print('3b the code on the drawing in the app reads:',c1[0].replace(A.evaluate("__k.J.id"),'<job>'),'| placed',how+':',c1[1],'(the sheet has a material list top right) | after choosing bottom left:',c2[1],'| full-size link carries the code:',A.locator('#pp [data-full]').count()==1)
+    A.wait_for_function("(()=>{const c=document.querySelector('#pp .dwv canvas,#pp .dwv img');return !!c})()")
     A.click('#pp .dwv'); print('4 tap enlarges:',A.evaluate("document.querySelector('#pp .dwv').classList.contains('big')"))
     A.click('#pp [data-go=over]'); A.wait_for_timeout(500); print('5 to the AR check:',A.inner_text('#pt button.on'),'| has Show the drawing:',A.locator('#pp [data-go=dwg]').count()==1)
     A.click('#pp [data-go=dwg]'); A.wait_for_timeout(500); print('6 back to:',A.inner_text('#pt button.on'))
@@ -40,3 +51,5 @@ with sync_playwright() as p:
     A.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); A.wait_for_timeout(1200); A.click('#pt button[data-t=over]'); A.wait_for_timeout(400); print('12 other devices keep Start live AR:',A.locator('#tab1').count()==1)
     b.close()
 print('ERRORS',errs)
+import sys
+sys.exit(1 if errs or c1[1] in ('','top right') or c2[1]!='bottom left' else 0)
