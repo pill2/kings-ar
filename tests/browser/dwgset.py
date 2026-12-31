@@ -32,9 +32,11 @@ with sync_playwright() as p:
     # an iPhone gets no Start live AR button, and Drawing sits next to AR check
     ci=b.new_context(viewport={'width':390,'height':780},is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1'); I=ci.new_page()
     I.on('pageerror',lambda e: errs.append('PAGEERR '+str(e))); I.goto(U); I.wait_for_timeout(2000); I.set_input_files('#ifc',T+'/Test portal frame.ifc'); I.wait_for_timeout(9000)
+    home=I.evaluate("({shown:!document.getElementById('insi').hidden,t:document.getElementById('insit').innerText.replace(/\\s+/g,' ').slice(0,70)})")
     I.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); I.wait_for_timeout(1500); I.click('#pt button[data-t=over]'); I.wait_for_timeout(500)
     print('11 iPhone AR check: Start live AR shown:',I.locator('#tab1').count()==1,'| Live camera is the main button:','go' in (I.get_attribute('#liv','class') or ''),'| first tabs:',I.evaluate("[...document.querySelectorAll('#pt [data-t]')].slice(0,3).map(x=>x.textContent).join(', ')"))
     print('11b iPhone outside Safari is told to use Safari:','only works in Safari' in I.inner_text('#pp'),'| Safari button goes to:',(I.get_attribute('#tosaf','href') or '')[:28]+'...'+(I.get_attribute('#tosaf','href') or '')[-12:])
+    print('11c iPhone Safari is shown how to add the Home Screen icon:',home['shown'],'|',home['t'],'| not shown on other devices:',A.evaluate("document.getElementById('insi').hidden"))
     A.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); A.wait_for_timeout(1200); A.click('#pt button[data-t=over]'); A.wait_for_timeout(400); print('12 other devices keep Start live AR:',A.locator('#tab1').count()==1)
     b.close()
 print('ERRORS',errs)
