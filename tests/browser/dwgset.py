@@ -34,6 +34,7 @@ with sync_playwright() as p:
     I.on('pageerror',lambda e: errs.append('PAGEERR '+str(e))); I.goto(U); I.wait_for_timeout(2000); I.set_input_files('#ifc',T+'/Test portal frame.ifc'); I.wait_for_timeout(9000)
     I.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); I.wait_for_timeout(1500); I.click('#pt button[data-t=over]'); I.wait_for_timeout(500)
     print('11 iPhone AR check: Start live AR shown:',I.locator('#tab1').count()==1,'| Live camera is the main button:','go' in (I.get_attribute('#liv','class') or ''),'| first tabs:',I.evaluate("[...document.querySelectorAll('#pt [data-t]')].slice(0,3).map(x=>x.textContent).join(', ')"))
+    print('11b iPhone outside Safari is told to use Safari:','only works in Safari' in I.inner_text('#pp'))
     A.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); A.wait_for_timeout(1200); A.click('#pt button[data-t=over]'); A.wait_for_timeout(400); print('12 other devices keep Start live AR:',A.locator('#tab1').count()==1)
     b.close()
 print('ERRORS',errs)
