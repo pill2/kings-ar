@@ -29,5 +29,11 @@ with sync_playwright() as p:
     n2=len(A.evaluate("kstore.tx('files','readonly',s=>s.getAllKeys())"))
     print('9 added again:','replaced' in A.inner_text('#dsmsg'),'| C1 sheets:',A.evaluate("Object.keys(kstore.docs).filter(k=>k.endsWith('/dwg/C1')).map(k=>kstore.docs[k].f.length)[0]"),'| stored files before and after:',n1,n2)
     A.set_input_files('#dsetf',T+'/MPI report 0042.pdf'); A.wait_for_timeout(300); A.wait_for_function(done,timeout=90000); A.wait_for_timeout(1200); print('10 a PDF that is not a drawing set:',A.inner_text('#dsmsg')[:60],'| set still there:',A.evaluate("Object.keys(kstore.docs).filter(k=>k.endsWith('/dwg/C1')).map(k=>kstore.docs[k].f.length)[0]"))
+    # an iPhone gets no Start live AR button, and Drawing sits next to AR check
+    ci=b.new_context(viewport={'width':390,'height':780},is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1'); I=ci.new_page()
+    I.on('pageerror',lambda e: errs.append('PAGEERR '+str(e))); I.goto(U); I.wait_for_timeout(2000); I.set_input_files('#ifc',T+'/Test portal frame.ifc'); I.wait_for_timeout(9000)
+    I.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); I.wait_for_timeout(1500); I.click('#pt button[data-t=over]'); I.wait_for_timeout(500)
+    print('11 iPhone AR check: Start live AR shown:',I.locator('#tab1').count()==1,'| Live camera is the main button:','go' in (I.get_attribute('#liv','class') or ''),'| first tabs:',I.evaluate("[...document.querySelectorAll('#pt [data-t]')].slice(0,3).map(x=>x.textContent).join(', ')"))
+    A.evaluate("__k.openPiece(__k.J.job.pieces.findIndex(p=>p.mk==='C1'))"); A.wait_for_timeout(1200); A.click('#pt button[data-t=over]'); A.wait_for_timeout(400); print('12 other devices keep Start live AR:',A.locator('#tab1').count()==1)
     b.close()
 print('ERRORS',errs)
