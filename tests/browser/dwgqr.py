@@ -6,13 +6,16 @@ from playwright.sync_api import sync_playwright
 import cv2
 U='http://localhost:8766/'; errs=[]
 def read(pdf):
-    for f in glob.glob(T+'/pg-*.png'): os.remove(f)
-    subprocess.run(['pdftoppm','-r','150','-png',pdf,T+'/pg'],check=True); out=[]
-    for f in sorted(glob.glob(T+'/pg-*.png')):
-        im=cv2.imread(f); h,w=im.shape[:2]; txt,pts,_=cv2.QRCodeDetector().detectAndDecode(im)
-        if pts is None or not txt: out.append((None,'none',w>h,0)); continue
-        cx,cy=pts[0][:,0].mean()/w,pts[0][:,1].mean()/h; side=float(((pts[0][0]-pts[0][1])**2).sum()**.5)/150*25.4
-        out.append((txt,('top' if cy<.5 else 'bottom')+' '+('right' if cx>.5 else 'left'),w>h,round(side)))
+    # the code changes with the job id, and the reader misses the odd one at 150 dpi, so try finer before giving up
+    for dpi in (150,220,300):
+        for f in glob.glob(T+'/pg-*.png'): os.remove(f)
+        subprocess.run(['pdftoppm','-r',str(dpi),'-png',pdf,T+'/pg'],check=True); out=[]
+        for f in sorted(glob.glob(T+'/pg-*.png')):
+            im=cv2.imread(f); h,w=im.shape[:2]; txt,pts,_=cv2.QRCodeDetector().detectAndDecode(im)
+            if pts is None or not txt: out.append((None,'none',w>h,0)); continue
+            cx,cy=pts[0][:,0].mean()/w,pts[0][:,1].mean()/h; side=float(((pts[0][0]-pts[0][1])**2).sum()**.5)/dpi*25.4
+            out.append((txt,('top' if cy<.5 else 'bottom')+' '+('right' if cx>.5 else 'left'),w>h,round(side)))
+        if all(o[0] for o in out): break
     return out
 with sync_playwright() as p:
     b=p.chromium.launch(); c=b.new_context(accept_downloads=True,viewport={'width':1100,'height':1000}); A=c.new_page()
