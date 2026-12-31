@@ -21,7 +21,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(); c=b.new_context(viewport={'width':1200,'height':900}); A=c.new_page()
     A.on('console',lambda m: errs.append(m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None); A.on('pageerror',lambda e: errs.append('PAGEERR '+str(e)))
     A.goto(U); A.wait_for_timeout(2000); A.set_input_files('#ifc',T+'/AR test pieces.ifc'); A.wait_for_timeout(9000)
-    k=0; worst=0
+    k=0; worst=0; dimok=False
     for mk,L,views in [('T1',1500,[([1100,1500,1300],[750,100,0]),([300,1300,-1200],[750,100,0]),([750,2100,500],[750,100,0])]),('T2',3000,[([1900,1900,2100],[1500,80,0]),([1200,2300,-1500],[1500,80,0])])]:
         for eye,look in views:
             k+=1; n,r=run(A,mk,eye,look)
@@ -29,7 +29,12 @@ with sync_playwright() as p:
                 ends=max(o for x,o in r['off'] if x in (0,L)); mid=max(o for x,o in r['off'] if x not in (0,L)); worst=max(worst,ends,mid)
                 print(f"{k} {mk} {L} long, camera {math.dist(eye,look)/1000:.1f} m away: cards drawn {n}, read {sorted(r['seen'])}, model sits within {ends:.1f} mm at the ends and {mid:.1f} mm at the middle")
             else: worst=999; print(f"{k} {mk}: cards drawn {n}, read {sorted(r['seen'])}, NOT locked | {r['msg'][:120]}")
-            if k==1: A.wait_for_timeout(500); A.screenshot(path=T+'/arphoto.png')
+            if k==1:
+                A.wait_for_timeout(500); A.screenshot(path=T+'/arphoto.png')
+                d=A.evaluate("(()=>{const o=__k.OV,p=o.pose,D=o.dims||[],a=D.find(x=>x.t==='0 end A'),w=p.px([0,__k.P.d.hi[1]+90,0]);return {n:D.length,t:D.map(x=>x.t).join(' | '),off:a?Math.hypot(a.x-w[0]-.5,a.y-w[1]-.5):-1}})()")
+                A.click('#odim'); A.wait_for_timeout(200); off=A.evaluate("(__k.OV.dims||[]).length"); A.click('#odim'); A.wait_for_timeout(200); on=A.evaluate("(__k.OV.dims||[]).length")
+                dimok = d['n']>=2 and 0<=d['off']<2 and off==0 and on==d['n'] and str(L) .replace('1500','1,500') in d['t']
+                print(f"   sizes on the picture: {d['t']} | end A label {d['off']:.1f} px from where end A is | Sizes button off then on: {off}, {on}")
             A.click('#ox'); A.wait_for_timeout(300); A.click('#back'); A.wait_for_timeout(500)
     k+=1; n,r=run(A,'T1',[1100,1500,1300],[750,100,0],shift=25)
     sh=max(o for x,o in r['off']) if r['off'] else None
@@ -37,4 +42,4 @@ with sync_playwright() as p:
     print('worst with cards in the right place: %.1f mm'%worst)
     b.close()
 print('ERRORS',errs)
-sys.exit(1 if errs or worst>5 or worst==0 or not sh or not 15<sh<35 else 0)
+sys.exit(1 if errs or not dimok or worst>5 or worst==0 or not sh or not 15<sh<35 else 0)
