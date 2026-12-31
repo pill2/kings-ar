@@ -21,6 +21,7 @@ def usd(path):
         r=bc.ComputeWorldBound(p).ComputeAlignedRange()
         for i in range(3): lo[i]=min(lo[i],r.GetMin()[i]); hi[i]=max(hi[i],r.GetMax()[i])
     tex=[x for x in st.Traverse() if x.GetTypeName()=='Shader' and x.GetAttribute('inputs:file')]; ok=sum(1 for x in tex if x.GetAttribute('inputs:file').Get() and x.GetAttribute('inputs:file').Get().resolvedPath)
+    global LOW; LOW=lo[1]*mpu
     return 'opens, %d steel meshes, steel size in metres %s, %d size signs (two faces each), %d of %d sign pictures found in the file'%(len([p for p in ms if p.GetName().startswith('steel')]),' x '.join('%.3f'%((hi[i]-lo[i])*mpu) for i in sorted(range(3),key=lambda i:lo[i]-hi[i])),len(labs)//2,ok,len(tex))
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']); ca,A=page(b,'A'); A.goto(U); A.wait_for_timeout(2000)
@@ -31,6 +32,10 @@ with sync_playwright() as p:
     with A.expect_download() as dl: A.click('#tab2')
     dl.value.save_as(T+'/C1 live.json'); j=json.load(open(T+'/C1 live.json')); pc=j['pieces'][0]; print('2 piece file:',j['kind'],'| piece',pc['mk'],pc['L'],'mm | cards',len(pc['cards']),'| parts',len(pc['parts']))
     u=A.evaluate("(()=>{const a=__k.arFile(false,null);return a?Array.from(a.u):null})()"); open(T+'/C1.usdz','wb').write(bytes(u)); print('3 walk-round file for the piece:',len(u),'bytes |',usd(T+'/C1.usdz'))
+    r=[]
+    for i in range(4):
+        nm=A.evaluate("i=>__k.roll(i)",i); u2=A.evaluate("(()=>{const a=__k.arFile(false,null);return Array.from(a.u)})()"); open(T+'/C1r%d.usdz'%i,'wb').write(bytes(u2)); usd(T+'/C1r%d.usdz'%i); r.append('%s: lowest steel %.3f m'%(nm,LOW))
+    A.evaluate('__k.roll(0)'); print('3b each way up sits on the floor:',' | '.join(r))
     A.click('#liv'); A.wait_for_timeout(2500); print('4 live camera:', 'overlay open' if A.evaluate("!document.getElementById('ov').hidden") else 'not open','| video running:',A.evaluate("document.getElementById('vid').videoWidth>0"),'|',flat(A.inner_text('#omsg'))[:90])
     A.click('#ox'); A.wait_for_timeout(500); print('5 closed, camera released:',A.evaluate("document.getElementById('ov').hidden && !(document.getElementById('vid').srcObject&&document.getElementById('vid').srcObject.active)"))
     A.screenshot(path=T+'/shot.png'); A.set_input_files('#pic',T+'/shot.png'); A.wait_for_timeout(2500); print('6 photo with no cards in it:',flat(A.inner_text('#omsg'))[:110]); A.click('#ox'); A.wait_for_timeout(300)
