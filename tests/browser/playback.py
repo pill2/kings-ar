@@ -22,7 +22,7 @@ with sync_playwright() as p:
     A.click('button[data-tab=compare]'); A.click('#calculate'); A.wait_for_timeout(3000); A.click('[data-pick]'); A.wait_for_timeout(500)
     A.click('#open4d'); A.wait_for_timeout(9000)
     print('3 back in the job:',A.inner_text('#title'),'| playing or finished:',A.locator('#pgp').count()==1)
-    A.wait_for_timeout(6000); g=A.evaluate("Object.values(kstore.docs).length&&kstore.docs['jobs/'+__k.J.id+'/prog/plan']"); days=g['days']
+    A.wait_for_timeout(6000); g=A.evaluate("Object.values(kstore.docs).length&&kstore.docs['jobs/'+__k.J.id+'/prog/plan']"); days=g['days']; jid=A.evaluate("__k.J.id")
     print('4 programme:',days,'days,',len(g['acts']),'activities with pieces,',sum(len(a['g']) for a in g['acts']),'piece entries of',n,'| first date',(g['dates'] or ['none'])[0])
     A.fill('#pgr','0'); A.dispatch_event('#pgr','input'); A.wait_for_timeout(300); c0=cols(A); print('5 day 0 colours:',c0,'|',A.inner_text('#pgt').replace('\n',' / ')[:90])
     A.evaluate("d=>{const r=document.getElementById('pgr');r.value=d;r.dispatchEvent(new Event('input',{bubbles:true}))}",1); A.wait_for_timeout(300); print('6 day 1:',cols(A),'|',A.inner_text('#pgt').replace('\n',' / ')[:200])
@@ -55,6 +55,9 @@ with sync_playwright() as p:
     r2,st2,ms2,an2=seq(k2,'day2.usdz'); print('18 one day stood still:',' '.join(sorted(p.GetName() for p in ms2 if p.GetName().startswith('steel'))),'| nothing moves:',len(an2)==0,'|',r2['l'][0])
     r3,st3,ms3,an3=seq(None,'now.usdz'); print('19 as it stands now is unchanged:',len([p for p in ms3 if p.GetName().startswith('steel')]),'steel meshes, no signs:',len(r3['l'])==0)
     seqok = len(steel)>=2 and st.GetEndTimeCode()>0 and d1.Get(at(k1))[0]>.9 and d1.Get(at(k1+1))[0]<.01 and d2.Get(at(k1))[0]<.01 and d2.Get(at(k2))[0]>.9 and len(an2)==0
+    A.goto(U); A.wait_for_timeout(3000); A.evaluate("j=>__k.openJob(j)",jid); A.wait_for_timeout(2500); A.click('#jt button[data-t=board]'); A.wait_for_timeout(500); A.click('#epl'); A.wait_for_timeout(4000)
+    dup=A.evaluate("j=>{const s=JSON.parse(localStorage.getItem('kss-erection-planner-v2.1'));const m=s.projects.filter(p=>p.source&&p.source.job===j);return {n:m.length,all:s.projects.length,lab:m[0]&&m[0].settings.labour,cur:s.current===(m[0]&&m[0].id),msg:document.getElementById('status').textContent}}",jid)
+    print('14b Plan the erection pressed a second time:',dup); seqok = seqok and dup['n']==1 and str(dup['lab'])=='10' and 'already made' in dup['msg']
     A.goto(U+'planner.html'); A.wait_for_timeout(3000); A.click('#new'); A.wait_for_timeout(300); A.click('button[data-tab=plan]'); A.click('#open4d'); A.wait_for_timeout(300); print('15 planner with no job tied:',A.inner_text('#status')[:70])
     b.close()
 print('ERRORS',errs)
