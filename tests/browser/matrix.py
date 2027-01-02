@@ -24,7 +24,7 @@ with sync_playwright() as p:
     A.click('#tvcx'); A.wait_for_timeout(300); A.click('#back'); A.wait_for_timeout(600)
     # a model and its matrix added together on the home screen: the new job gets its tender hours with no typing
     A.set_input_files('#anyf',[T+'/AR test pieces.ifc',T+'/Test matrix.xlsx']); A.wait_for_timeout(10000)
-    m=A.inner_text('#addmsg'); d=A.evaluate("()=>{const k=__k.J&&__k.J.id;const t=k&&kstore.docs['jobs/'+k+'/tender/main'];return t?{sold:t.sold,tw:t.tw,ops:Object.keys(t.ops||{}).length,money:/£|rate|price/i.test(JSON.stringify(t).replace(/Price Matrix/g,''))}:null}")
+    m=flat(A.inner_text('#shb')); d=A.evaluate("()=>{const k=__k.J&&__k.J.id;const t=k&&kstore.docs['jobs/'+k+'/tender/main'];return t?{sold:t.sold,tw:t.tw,ops:Object.keys(t.ops||{}).length,money:/£|rate|price/i.test(JSON.stringify(t).replace(/Price Matrix/g,''))}:null}")
     print('5 model and matrix added together:',m,'|',d); ok = ok and d and d['sold']==300 and d['ops']==9 and not d['money']
     b.close()
 print('ERRORS',errs); sys.exit(1 if errs or not ok else 0)
